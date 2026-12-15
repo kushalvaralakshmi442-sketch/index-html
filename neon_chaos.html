@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NEON CHAOS</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050510;color:#fff;font-family:Arial,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#ui{position:fixed;inset:0;pointer-events:none}
+#top{display:flex;justify-content:space-between;padding:14px;font-weight:900;text-shadow:0 0 10px #0ff}
+#msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;background:rgba(0,0,0,.72);border:2px solid #0ff;border-radius:20px;padding:25px;min-width:280px;box-shadow:0 0 35px #00ffff66;pointer-events:auto}
+button{border:0;border-radius:999px;padding:13px 25px;background:#00eaff;color:#001016;font-size:18px;font-weight:900;cursor:pointer}
+.small{font-size:13px;opacity:.75}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div id="top"><div>SCORE <span id="score">0</span></div><div>BEST <span id="best">0</span></div></div>
+  <div id="msg">
+    <h1 style="margin:0 0 8px">⚡ NEON CHAOS ⚡</h1>
+    <p id="status">Survive. Collect energy. Dodge the red hunters.</p>
+    <button id="start">START GAME</button>
+    <p class="small">Drag / touch to move • Collect cyan • Avoid red</p>
+  </div>
+</div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+const msg=document.getElementById('msg'),status=document.getElementById('status'),start=document.getElementById('start');
+let W,H,dpr,player,enemies,orbs,particles,score,best=+localStorage.neonChaosBest||0;
+let running=false,last=0,spawn=0,orbSpawn=0,shake=0;
+bestEl.textContent=best;
+
+function resize(){dpr=devicePixelRatio||1; W=innerWidth; H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+
+function reset(){
+ player={x:W/2,y:H*.75,r:17,speed:7};
+ enemies=[];orbs=[];particles=[];score=0;spawn=0;orbSpawn=0;shake=0;
+ scoreEl.textContent=0;
+}
+function rand(a,b){return a+Math.random()*(b-a)}
+function burst(x,y,color,n=15){
+ for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-4,4),vy:rand(-4,4),life:rand(15,40),color});
+}
+function addEnemy(){
+ const side=Math.floor(rand(0,4)), r=rand(12,25), speed=rand(2.0,3.7)+score/900;
+ let x,y;
+ if(side===0){x=rand(0,W);y=-r}
+ else if(side===1){x=W+r;y=rand(0,H)}
+ else if(side===2){x=rand(0,W);y=H+r}
+ else{x=-r;y=rand(0,H)}
+ enemies.push({x,y,r,vx:0,vy:0,speed});
+}
+function addOrb(){orbs.push({x:rand(25,W-25),y:rand(70,H-25),r:9,p:rand(0,7)})}
+
+function endGame(){
+ running=false;best=Math.max(best,score);localStorage.neonChaosBest=best;bestEl.textContent=best;
+ status.innerHTML=`GAME OVER<br><b style="font-size:28px">${score} points</b>`;
+ start.textContent='PLAY AGAIN';msg.classList.remove('hidden');
+ burst(player.x,player.y,'#00ffff',50);
+}
+
+function startGame(){reset();running=true;msg.classList.add('hidden');last=performance.now();requestAnimationFrame(loop)}
+
+function moveTo(x,y){
+ if(!running)return;
+ player.x=Math.max(player.r,Math.min(W-player.r,x));
+ player.y=Math.max(55+player.r,Math.min(H-player.r,y));
+}
+c.addEventListener('pointermove',e=>moveTo(e.clientX,e.clientY));
+c.addEventListener('pointerdown',e=>moveTo(e.clientX,e.clientY));
+addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft'||e.key==='a')moveTo(player.x-55,player.y);
+ if(e.key==='ArrowRight'||e.key==='d')moveTo(player.x+55,player.y);
+ if(e.key==='ArrowUp'||e.key==='w')moveTo(player.x,player.y-55);
+ if(e.key==='ArrowDown'||e.key==='s')moveTo(player.x,player.y+55);
+});
+
+function loop(t){
+ if(!running)return;
+ const dt=Math.min(32,t-last);last=t;
+ spawn+=dt;orbSpawn+=dt;
+ const interval=Math.max(220,900-score*1.8);
+ if(spawn>interval){spawn=0;addEnemy();if(score>20&&Math.random()<.25)addEnemy()}
+ if(orbSpawn>700){orbSpawn=0;addOrb()}
+ score += dt*.01;
+ scoreEl.textContent=Math.floor(score);
+ ctx.save();
+ if(shake>0){ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.9}
+ ctx.fillStyle='#050510';ctx.fillRect(0,0,W,H);
+
+ // stars
+ for(let i=0;i<55;i++){
+   const x=(i*83+score*.3)%W,y=(i*47+score*.7)%H;
+   ctx.fillStyle='rgba(255,255,255,.45)';ctx.fillRect(x,y,1.5,1.5);
+ }
+
+ // orbs
+ for(let i=orbs.length-1;i>=0;i--){
+   const o=orbs[i];o.p+=.12;
+   ctx.beginPath();ctx.arc(o.x,o.y,o.r+Math.sin(o.p)*3,0,7);
+   ctx.fillStyle='#00ffff';ctx.shadowBlur=22;ctx.shadowColor='#00ffff';ctx.fill();ctx.shadowBlur=0;
+   if(Math.hypot(o.x-player.x,o.y-player.y)<o.r+player.r){
+     score+=100;burst(o.x,o.y,'#00ffff',22);orbs.splice(i,1);shake=3;
+   }
+ }
+
+ // enemies chase player
+ for(let i=enemies.length-1;i>=0;i--){
+   const e=enemies[i], dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;
+   e.vx += dx/d*e.speed*.025*dt;e.vy += dy/d*e.speed*.025*dt;
+   const max=e.speed;e.vx=Math.max(-max,Math.min(max,e.vx));e.vy=Math.max(-max,Math.min(max,e.vy));
+   e.x+=e.vx;e.y+=e.vy;
+   ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.fillStyle='#ff1744';ctx.shadowBlur=20;ctx.shadowColor='#ff1744';ctx.fill();ctx.shadowBlur=0;
+   ctx.beginPath();ctx.arc(e.x,e.y,e.r*.35,0,7);ctx.fillStyle='#25000b';ctx.fill();
+   if(Math.hypot(e.x-player.x,e.y-player.y)<e.r+player.r*.8){endGame();ctx.restore();return}
+ }
+
+ // player
+ ctx.beginPath();ctx.arc(player.x,player.y,player.r+4,0,7);ctx.strokeStyle='rgba(0,255,255,.3)';ctx.lineWidth=4;ctx.stroke();
+ ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,7);ctx.fillStyle='#fff';ctx.shadowBlur=25;ctx.shadowColor='#00ffff';ctx.fill();ctx.shadowBlur=0;
+ ctx.beginPath();ctx.arc(player.x,player.y,7,0,7);ctx.fillStyle='#00eaff';ctx.fill();
+
+ // particles
+ for(let i=particles.length-1;i>=0;i--){
+   const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;p.vx*=.97;p.vy*=.97;
+   ctx.globalAlpha=Math.max(0,p.life/40);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3);
+   if(p.life<=0)particles.splice(i,1);
+ }
+ ctx.globalAlpha=1;ctx.restore();
+ requestAnimationFrame(loop);
+}
+start.onclick=startGame;
+</script>
+</body>
+</html>
